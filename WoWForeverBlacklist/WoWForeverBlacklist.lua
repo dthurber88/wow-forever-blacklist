@@ -68,6 +68,7 @@ local function AddEntry(first, last, reason)
 end
 
 local RefreshWindow -- defined with the window code below
+local PromptReason  -- likewise
 
 local function Add(input)
     local first, last, reason = ParseTarget(input)
@@ -302,8 +303,7 @@ local function OnUnitMenu(_, root, ctx)
     if not first or FindEntry(first, last) then return end
     if root.CreateDivider then root:CreateDivider() end
     root:CreateButton("Add to blacklist", function()
-        AddEntry(first, last, nil)
-        RefreshWindow()
+        PromptReason(first, last)
     end)
 end
 
@@ -674,6 +674,48 @@ local function MakeInput(parent, width)
     box:SetAutoFocus(false)
     box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     return box
+end
+
+-- Small box asking for a reason before a right-click add. Enter or Add saves
+-- (an empty reason is fine); Cancel, the X or Escape adds nobody.
+local prompt
+
+PromptReason = function(first, last)
+    if not prompt then
+        local f = TryTemplate("Frame", UIParent, "BasicFrameTemplate")
+        local templated = f ~= nil
+        if not f then
+            f = CreateFrame("Frame", nil, UIParent)
+            local bg = f:CreateTexture(nil, "BACKGROUND")
+            bg:SetAllPoints()
+            bg:SetColorTexture(0, 0, 0, 0.95)
+        end
+        f:SetSize(340, 112)
+        f:SetPoint("CENTER", 0, 120)
+        f:SetFrameStrata("FULLSCREEN_DIALOG")
+        f:EnableMouse(true)
+        f.who = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        f.who:SetPoint("TOP", 0, templated and -32 or -12)
+        f.box = MakeInput(f, 300)
+        f.box:SetPoint("TOP", 0, -52)
+        f.box:SetMaxLetters(200)
+        local function Submit()
+            local why = Trim(f.box:GetText())
+            f:Hide()
+            AddEntry(f.first, f.last, why ~= "" and why or nil)
+            RefreshWindow()
+        end
+        f.box:SetScript("OnEnterPressed", Submit)
+        f.box:SetScript("OnEscapePressed", function() f:Hide() end)
+        MakeButton(f, "Add", 80, 22, Submit):SetPoint("BOTTOMRIGHT", f, "BOTTOM", -4, 10)
+        MakeButton(f, "Cancel", 80, 22, function() f:Hide() end):SetPoint("BOTTOMLEFT", f, "BOTTOM", 4, 10)
+        prompt = f
+    end
+    prompt.first, prompt.last = first, last
+    prompt.who:SetText("Reason for " .. first .. " " .. last)
+    prompt.box:SetText("")
+    prompt:Show()
+    prompt.box:SetFocus()
 end
 
 local function MakeLabel(parent, text, x, point, y)

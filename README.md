@@ -45,6 +45,9 @@ Right-click a player (unit frame, party/raid frame, chat name, friend list) and
 choose **Add to blacklist**. The entry is added with no reason; edit it in the
 window. The item is not shown for yourself or for players already listed.
 
+Choosing **Add to blacklist** opens a box for the reason. Enter or **Add** saves
+(the reason may be empty); **Cancel** or Escape adds nobody.
+
 ### Window
 
 `/blacklist show` shows one row per entry: name, date added and
