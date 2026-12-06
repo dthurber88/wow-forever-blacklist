@@ -50,15 +50,14 @@ window. The item is not shown for yourself or for players already listed.
 `/blacklist show` shows one row per entry: name, date added and
 reason. Click into a reason to edit it; it is saved when you press
 Enter or click away (Escape discards the edit). **Remove** asks for a second
-click ("Sure?") before deleting. Scroll with the mouse wheel or the up/down
+click ("Sure?") before deleting. Scroll with the mouse wheel or the left/right
 arrow buttons; drag to move; the title-bar X or Escape closes it.
 
 The window uses the game's stock templates (`BasicFrameTemplateWithInset`,
-`UIPanelButtonTemplate`, `InputBoxTemplate`, `UIPanelScrollUp/DownButtonTemplate`,
-`UIPanelCloseButton`). Each is created through `pcall`, so one missing in Forever
+`UIPanelButtonTemplate`, `InputBoxTemplate`, `UIPanelCloseButton`). Each is created through `pcall`, so one missing in Forever
 falls back to a plainer look instead of an error.
 
-The gear button at the bottom of the window opens a settings panel with a
+The gear button next to the close X opens a settings panel with a
 checkbox for posting to party/raid chat (the same setting as
 `/blacklist announce`).
 

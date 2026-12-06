@@ -322,7 +322,7 @@ end
 
 -- Window ---------------------------------------------------------------------
 -- Built from the game's stock templates (BasicFrameTemplateWithInset,
--- UIPanelButtonTemplate, InputBoxTemplate, UIPanelScroll*ButtonTemplate), each
+-- UIPanelButtonTemplate, InputBoxTemplate, spellbook page-arrow art), each
 -- created through pcall so a template missing in Forever falls back to a plainer
 -- look instead of erroring. See README for the sources and confidence.
 
@@ -508,14 +508,16 @@ local function SetWindowTitle(f, text)
     t:SetText(text)
 end
 
--- Paging arrow: the stock scroll up/down button, else a plain "<" / ">" button.
-local function MakePageButton(parent, template, label, onClick)
-    local b = TryTemplate("Button", parent, template)
-    if b then
-        b:SetScript("OnClick", onClick)
-        return b
-    end
-    return MakeButton(parent, label, 28, 22, onClick)
+-- Paging arrow using the spellbook's previous/next page art ("Prev" or "Next").
+local function MakePageButton(parent, which, onClick)
+    local art = "Interface\\Buttons\\UI-SpellbookIcon-" .. which .. "Page-"
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(24, 24)
+    b:SetNormalTexture(art .. "Up")
+    b:SetPushedTexture(art .. "Down")
+    b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    b:SetScript("OnClick", onClick)
+    return b
 end
 
 -- Export / import ------------------------------------------------------------
@@ -603,12 +605,12 @@ local function ShowTransfer(importing)
     if not importing then transfer.box:HighlightText() end
 end
 
--- Gear button at the bottom right that opens a small settings panel beside the
+-- Gear button in the title bar that opens a small settings panel beside the
 -- window. Templates and the backdrop are optional, as elsewhere.
 local function MakeSettings(f)
     local panel = TryTemplate("Frame", f, "BackdropTemplate") or CreateFrame("Frame", nil, f)
     panel:SetSize(200, 104)
-    panel:SetPoint("BOTTOMLEFT", f, "BOTTOMRIGHT", 2, 0)
+    panel:SetPoint("TOPLEFT", f, "TOPRIGHT", 2, 0)
     panel:EnableMouse(true)
     local bg = panel:CreateTexture(nil, "BACKGROUND")
     bg:SetPoint("TOPLEFT", 3, -3)
@@ -643,12 +645,19 @@ local function MakeSettings(f)
         f.alerts:SetChecked(db.alerts ~= false)
     end)
 
-    local gear = CreateFrame("Button", nil, f)
-    gear:SetSize(18, 18)
-    gear:SetPoint("BOTTOMRIGHT", -16, 8)
-    gear:SetNormalTexture("Interface\\Buttons\\UI-OptionsButton")
-    gear:SetHighlightTexture("Interface\\Buttons\\UI-OptionsButton", "ADD")
-    gear:SetScript("OnClick", function() panel:SetShown(not panel:IsShown()) end)
+    -- A title-bar button just left of the close X.
+    local gear = MakeButton(f, "", 22, 20, function() panel:SetShown(not panel:IsShown()) end)
+    local icon = gear:CreateTexture(nil, "OVERLAY")
+    icon:SetSize(14, 14)
+    icon:SetPoint("CENTER")
+    icon:SetTexture("Interface\\Buttons\\UI-OptionsButton")
+    if f.CloseButton then
+        gear:SetPoint("RIGHT", f.CloseButton, "LEFT", -1, 0)
+        gear:SetFrameLevel(f.CloseButton:GetFrameLevel()) -- above the title bar art
+    else
+        gear:SetPoint("TOPRIGHT", -30, -2)
+        gear:SetFrameLevel(f:GetFrameLevel() + 10)
+    end
 end
 
 -- A one-line input box, stock template if available.
@@ -752,8 +761,8 @@ local function CreateWindow()
     divider:SetHeight(1)
     divider:SetColorTexture(1, 0.82, 0, 0.3)
 
-    MakePageButton(f, "UIPanelScrollUpButtonTemplate", "<", function() Scroll(-ROWS) end):SetPoint("BOTTOM", -56, 6)
-    MakePageButton(f, "UIPanelScrollDownButtonTemplate", ">", function() Scroll(ROWS) end):SetPoint("BOTTOM", 56, 6)
+    MakePageButton(f, "Prev", function() Scroll(-ROWS) end):SetPoint("BOTTOM", -56, 5)
+    MakePageButton(f, "Next", function() Scroll(ROWS) end):SetPoint("BOTTOM", 56, 5)
     -- The template supplies a title-bar close button; add one only without it.
     if not (templated and (f.CloseButton or _G["WoWForeverBlacklistFrameCloseButton"])) then
         local close = TryTemplate("Button", f, "UIPanelCloseButton")
@@ -761,7 +770,7 @@ local function CreateWindow()
             close:SetPoint("TOPRIGHT", -2, -2)
             close:SetScript("OnClick", function() f:Hide() end)
         else
-            MakeButton(f, "Close", 70, 22, function() f:Hide() end):SetPoint("BOTTOMRIGHT", -42, 6)
+            MakeButton(f, "Close", 70, 22, function() f:Hide() end):SetPoint("BOTTOMRIGHT", -12, 6)
         end
     end
 
