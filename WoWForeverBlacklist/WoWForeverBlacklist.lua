@@ -137,6 +137,28 @@ local JOIN_WINDOW = 10      -- seconds after joining in which a scan counts as "
 local inGroup = false
 local joinedAt = 0
 
+-- Posts one line to group chat for a listed player. Only used when the user has
+-- turned announcing on, since everyone in the group (that player too) sees it.
+local function Announce(e)
+    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    local channel = IsInRaid() and "RAID" or "PARTY"
+    if LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then
+        channel = "INSTANCE_CHAT"
+    end
+    local msg = "[Blacklist] " .. FullName(e) .. " is on my blacklist"
+    if e.reason then msg = msg .. ": " .. e.reason end
+    msg = msg:gsub("|", "/") -- a stray "|" makes the client reject the message
+    if #msg > 255 then -- chat limit in bytes; do not cut a UTF-8 character in half
+        local cut = 255
+        while cut > 0 and msg:byte(cut + 1) >= 128 and msg:byte(cut + 1) < 192 do
+            cut = cut - 1
+        end
+        msg = msg:sub(1, cut)
+    end
+    local ok = pcall(send, msg, channel)
+    if not ok then Print("Could not post to group chat.") end
+end
+
 local function CheckGroup()
     if not IsInGroup() then
         wipe(warned)
@@ -176,6 +198,7 @@ local function CheckGroup()
     end
     for _, e in ipairs(new) do
         print("  " .. EntryLine(e))
+        if db.announce then Announce(e) end
     end
 end
 
@@ -460,6 +483,48 @@ local function MakePageButton(parent, template, label, onClick)
     return MakeButton(parent, label, 28, 22, onClick)
 end
 
+-- Gear button at the bottom right that opens a small settings panel beside the
+-- window. Templates and the backdrop are optional, as elsewhere.
+local function MakeSettings(f)
+    local panel = TryTemplate("Frame", f, "BackdropTemplate") or CreateFrame("Frame", nil, f)
+    panel:SetSize(200, 48)
+    panel:SetPoint("BOTTOMLEFT", f, "BOTTOMRIGHT", 2, 0)
+    panel:EnableMouse(true)
+    local bg = panel:CreateTexture(nil, "BACKGROUND")
+    bg:SetPoint("TOPLEFT", 3, -3)
+    bg:SetPoint("BOTTOMRIGHT", -3, 3)
+    bg:SetColorTexture(0, 0, 0, 0.88)
+    if panel.SetBackdrop then
+        panel:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 16 })
+    end
+    panel:Hide()
+
+    local check = TryTemplate("CheckButton", panel, "UICheckButtonTemplate")
+    if not check then
+        check = CreateFrame("CheckButton", nil, panel)
+        check:SetNormalTexture("Interface\\Buttons\\UI-CheckBox-Up")
+        check:SetCheckedTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    end
+    check:SetSize(26, 26)
+    check:SetPoint("LEFT", 8, 0)
+    check:SetScript("OnClick", function(self)
+        db.announce = self:GetChecked() and true or false
+    end)
+    local label = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    label:SetPoint("LEFT", check, "RIGHT", 4, 0)
+    label:SetText("Post to party/raid chat")
+
+    f.announce = check
+    panel:SetScript("OnShow", function() check:SetChecked(db.announce and true or false) end)
+
+    local gear = CreateFrame("Button", nil, f)
+    gear:SetSize(18, 18)
+    gear:SetPoint("BOTTOMRIGHT", -90, 6)
+    gear:SetNormalTexture("Interface\\Buttons\\UI-OptionsButton")
+    gear:SetHighlightTexture("Interface\\Buttons\\UI-OptionsButton", "ADD")
+    gear:SetScript("OnClick", function() panel:SetShown(not panel:IsShown()) end)
+end
+
 local function CreateWindow()
     local f, templated = MakeFrame()
     f:SetSize(640, 340)
@@ -509,6 +574,8 @@ local function CreateWindow()
         end
     end
 
+    MakeSettings(f)
+
     window = f
     for i = 1, ROWS do rows[i] = MakeRow(f, i) end
     if UISpecialFrames then table.insert(UISpecialFrames, "WoWForeverBlacklistFrame") end
@@ -528,7 +595,8 @@ local function PrintHelp()
     print("  /blacklist add <First> <Last> [reason]")
     print("  /blacklist remove <First> <Last>")
     print("  /blacklist list")
-    print("  /blacklist window")
+    print("  /blacklist show")
+    print("  /blacklist announce on|off")
 end
 
 SLASH_WOWFOREVERBLACKLIST1 = "/blacklist"
@@ -543,7 +611,12 @@ SlashCmdList["WOWFOREVERBLACKLIST"] = function(msg)
         if not Remove(rest) then PrintHelp() end
     elseif cmd == "list" then
         List()
-    elseif cmd == "window" then
+    elseif cmd == "announce" then
+        rest = rest:lower()
+        if rest == "on" or rest == "off" then db.announce = rest == "on" end
+        if window then window.announce:SetChecked(db.announce and true or false) end
+        Print("Posting to party/raid chat is " .. (db.announce and "ON." or "OFF."))
+    elseif cmd == "show" then
         ToggleWindow()
     else
         PrintHelp()

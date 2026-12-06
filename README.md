@@ -27,7 +27,8 @@ v0.2 is still discarded.)
 | `/blacklist add <First> <Last> [reason]` | Add a player. The date is recorded automatically. |
 | `/blacklist remove <First> <Last>` | Remove a player. |
 | `/blacklist list` | Show all entries with date added and reason. |
-| `/blacklist window` | Open or close the blacklist window (see below). |
+| `/blacklist show` | Open or close the blacklist window (see below). |
+| `/blacklist announce on\|off` | Also post listed group members, with your reason, to party/raid chat. Off by default. |
 
 `/bl` works as a short alias. Example:
 
@@ -43,7 +44,7 @@ window. The item is not shown for yourself or for players already listed.
 
 ### Window
 
-`/blacklist window` shows one row per entry: name, date added and
+`/blacklist show` shows one row per entry: name, date added and
 reason. Click into a reason to edit it; it is saved when you press
 Enter or click away (Escape discards the edit). **Remove** asks for a second
 click ("Sure?") before deleting. Scroll with the mouse wheel or the up/down
@@ -53,6 +54,10 @@ The window uses the game's stock templates (`BasicFrameTemplateWithInset`,
 `UIPanelButtonTemplate`, `InputBoxTemplate`, `UIPanelScrollUp/DownButtonTemplate`,
 `UIPanelCloseButton`). Each is created through `pcall`, so one missing in Forever
 falls back to a plainer look instead of an error.
+
+The gear button at the bottom of the window opens a settings panel with a
+checkbox for posting to party/raid chat (the same setting as
+`/blacklist announce`).
 
 ### Warnings
 
@@ -64,6 +69,11 @@ All warnings go to your chat frame and include the entry's reason.
   group you joined", to cover members whose names load a moment late).
 - **A listed player applies to your group** (group finder): warned once per
   application.
+
+With `/blacklist announce on`, each listed player found when you join a group, or
+who joins yours, is also posted to party, raid or instance chat. Everyone there,
+including that player, sees the name and your reason. Applicants are never
+posted. Not yet tested in game.
 
 ### Matching
 
@@ -92,7 +102,7 @@ Run `/reload` first and watch for Lua errors (`/console scriptErrors 1`).
    never appears, you should have seen "Right-click menu is unavailable" at
    login (`Menu.ModifyMenu` missing), otherwise the unit-menu tags differ; report
    which menus you opened.
-3. **Window:** `/blacklist window`. Edit a reason, press Enter, `/blacklist list`
+3. **Window:** `/blacklist show`. Edit a reason, press Enter, `/blacklist list`
    (reason changed). Click away instead of Enter (also saved). Press Remove twice
    (entry gone). Close with Escape. With over 10 entries, check the arrow
    buttons and the mouse wheel; the window should look like a default panel.
