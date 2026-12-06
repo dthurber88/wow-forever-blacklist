@@ -17,8 +17,8 @@ no realms. Entries here are `First Last`, compared case-insensitively.
 
 The list is stored account-wide in the `WoWForeverBlacklistDB` saved variable.
 Entries saved by earlier versions keep working unchanged (`version = 3`); a
-leftover `battletag` field on an old entry is ignored. (Data from versions before
-v0.2 is still discarded.)
+leftover `battletag` field on an old entry is ignored. Saved data in any other shape is
+converted where possible and the original kept under `backup`.
 
 ## Usage
 
@@ -27,6 +27,9 @@ v0.2 is still discarded.)
 | `/blacklist add <First> <Last> [reason]` | Add a player. The date is recorded automatically. |
 | `/blacklist remove <First> <Last>` | Remove a player. |
 | `/blacklist list` | Show all entries with date added and reason. |
+| `/blacklist alerts on\|off` | Sound and large on-screen warning. On by default. |
+| `/blacklist export` | Show your list as text to copy. |
+| `/blacklist import` | Paste someone's exported list. Existing entries are not changed. |
 | `/blacklist show` | Open or close the blacklist window (see below). |
 | `/blacklist announce on\|off` | Also post listed group members, with your reason, to party/raid chat. Off by default. |
 
@@ -58,6 +61,10 @@ falls back to a plainer look instead of an error.
 The gear button at the bottom of the window opens a settings panel with a
 checkbox for posting to party/raid chat (the same setting as
 `/blacklist announce`).
+
+The window also has a search box (name or reason), a name and reason row with an
+**Add** button, and **Export** / **Import** buttons in the settings panel.
+Exported text is one `First Last;YYYY-MM-DD;reason` per line.
 
 ### Warnings
 

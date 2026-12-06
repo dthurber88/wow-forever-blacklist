@@ -159,6 +159,19 @@ local function Announce(e)
     if not ok then Print("Could not post to group chat.") end
 end
 
+-- Sound plus large on-screen text. On unless turned off; every call is guarded
+-- because none of these are confirmed on Forever.
+local function Alert(text)
+    if db.alerts == false then return end
+    pcall(function() PlaySound((SOUNDKIT and SOUNDKIT.RAID_WARNING) or 8959, "Master") end)
+    local shown = pcall(function()
+        RaidNotice_AddMessage(RaidWarningFrame, text, ChatTypeInfo["RAID_WARNING"])
+    end)
+    if not shown then
+        pcall(function() UIErrorsFrame:AddMessage(text, 1, 0.2, 0.2) end)
+    end
+end
+
 local function CheckGroup()
     if not IsInGroup() then
         wipe(warned)
@@ -190,6 +203,9 @@ local function CheckGroup()
         if not present[key] then warned[key] = nil end
     end
     if #new == 0 then return end
+    local names = {}
+    for _, e in ipairs(new) do names[#names + 1] = FullName(e) end
+    Alert("Blacklisted: " .. table.concat(names, ", "))
     -- One message naming every listed member found in this scan.
     if GetTime() - joinedAt < JOIN_WINDOW then
         Print("WARNING: you joined a group with " .. #new .. " blacklisted player(s):")
@@ -236,6 +252,7 @@ local function CheckApplicants()
                 seen[wkey] = true
                 if not warnedApplicants[wkey] then
                     warnedApplicants[wkey] = true
+                    Alert("Blacklisted applicant: " .. FullName(entry))
                     Print("WARNING: blacklisted player " .. FullName(entry) ..
                         " has applied to your group. Entry: " .. EntryLine(entry))
                 end
@@ -317,6 +334,7 @@ end
 
 local ROWS, ROW_H = 10, 24
 local window, offset = nil, 0
+local search = "" -- lowercase filter typed in the window
 local rows = {}
 
 local function MakeButton(parent, label, w, h, onClick)
@@ -347,7 +365,7 @@ end
 local function MakeRow(parent, i)
     local row = CreateFrame("Frame", nil, parent)
     row:SetSize(616, ROW_H)
-    row:SetPoint("TOPLEFT", 14, -48 - (i - 1) * ROW_H)
+    row:SetPoint("TOPLEFT", 14, -72 - (i - 1) * ROW_H)
 
     row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     row.name:SetPoint("LEFT", 0, 0)
@@ -409,6 +427,14 @@ RefreshWindow = function()
         if row.reason:HasFocus() then row.reason:ClearFocus() end -- saves a pending edit
     end
     local entries = SortedEntries()
+    if search ~= "" then
+        local found = {}
+        for _, e in ipairs(entries) do
+            local text = (FullName(e) .. " " .. (e.reason or "")):lower()
+            if text:find(search, 1, true) then found[#found + 1] = e end
+        end
+        entries = found
+    end
     local n = #entries
     offset = math.max(0, math.min(offset, n - ROWS))
     for i, row in ipairs(rows) do
@@ -427,6 +453,7 @@ RefreshWindow = function()
             row:Hide()
         end
     end
+    window.empty:SetText(search == "" and "The blacklist is empty." or "No matches.")
     window.empty:SetShown(n == 0)
     if n == 0 then
         window.count:SetText("")
@@ -483,11 +510,96 @@ local function MakePageButton(parent, template, label, onClick)
     return MakeButton(parent, label, 28, 22, onClick)
 end
 
+-- Export / import ------------------------------------------------------------
+-- One entry per line: First Last;YYYY-MM-DD;reason
+
+local function ExportText()
+    local lines = {}
+    for _, e in ipairs(SortedEntries()) do
+        local reason = (e.reason or ""):gsub("[\r\n]", " ")
+        lines[#lines + 1] = FullName(e) .. ";" .. (e.added or "") .. ";" .. reason
+    end
+    return table.concat(lines, "\n")
+end
+
+-- Adds listed players from exported text. Never changes an existing entry.
+local function ImportText(text)
+    local added, skipped, bad = 0, 0, 0
+    for line in text:gmatch("[^\r\n]+") do
+        line = Trim(line)
+        local name, when, reason = line:match("^([^;]+);([^;]*);(.*)$")
+        local first, last = (name or ""):match("^%s*([^%s|]+)%s+([^%s|]+)%s*$")
+        if first then
+            first, last = ParseTarget(first .. " " .. last)
+        end
+        if not first then
+            if line ~= "" then bad = bad + 1 end
+        elseif FindEntry(first, last) then
+            skipped = skipped + 1
+        else
+            reason = Trim((reason:gsub("|", "/")))
+            if not when:match("^%d%d%d%d%-%d%d%-%d%d$") then when = date("%Y-%m-%d") end
+            db.entries[MakeKey(first, last)] = { first = first, last = last,
+                added = when, reason = reason ~= "" and reason or nil }
+            added = added + 1
+        end
+    end
+    Print(string.format("Imported %d, already listed %d, unreadable lines %d.", added, skipped, bad))
+    RefreshWindow()
+end
+
+local transfer
+
+local function ShowTransfer(importing)
+    if not transfer then
+        local f = TryTemplate("Frame", UIParent, "BackdropTemplate") or CreateFrame("Frame", nil, UIParent)
+        f:SetSize(440, 300)
+        f:SetPoint("CENTER")
+        f:SetFrameStrata("FULLSCREEN_DIALOG")
+        f:EnableMouse(true)
+        local bg = f:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(0, 0, 0, 0.95)
+        f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        f.title:SetPoint("TOP", 0, -10)
+
+        local scroll = TryTemplate("ScrollFrame", f, "UIPanelScrollFrameTemplate")
+            or CreateFrame("ScrollFrame", nil, f)
+        scroll:SetPoint("TOPLEFT", 12, -32)
+        scroll:SetPoint("BOTTOMRIGHT", -32, 44)
+        local box = CreateFrame("EditBox", nil, scroll)
+        box:SetMultiLine(true)
+        box:SetMaxLetters(0)
+        box:SetAutoFocus(false)
+        box:SetFontObject(ChatFontNormal)
+        box:SetSize(390, 220)
+        box:SetScript("OnEscapePressed", function() f:Hide() end)
+        scroll:SetScrollChild(box)
+        scroll:EnableMouse(true)
+        scroll:SetScript("OnMouseDown", function() box:SetFocus() end)
+        f.box = box
+
+        f.ok = MakeButton(f, "Import", 80, 22, function()
+            ImportText(box:GetText())
+            f:Hide()
+        end)
+        f.ok:SetPoint("BOTTOMLEFT", 12, 12)
+        MakeButton(f, "Close", 80, 22, function() f:Hide() end):SetPoint("BOTTOMRIGHT", -12, 12)
+        transfer = f
+    end
+    transfer.title:SetText(importing and "Paste a list (Ctrl+V), then Import" or "Press Ctrl+C to copy")
+    transfer.ok:SetShown(importing)
+    transfer:Show()
+    transfer.box:SetText(importing and "" or ExportText())
+    transfer.box:SetFocus()
+    if not importing then transfer.box:HighlightText() end
+end
+
 -- Gear button at the bottom right that opens a small settings panel beside the
 -- window. Templates and the backdrop are optional, as elsewhere.
 local function MakeSettings(f)
     local panel = TryTemplate("Frame", f, "BackdropTemplate") or CreateFrame("Frame", nil, f)
-    panel:SetSize(200, 48)
+    panel:SetSize(200, 104)
     panel:SetPoint("BOTTOMLEFT", f, "BOTTOMRIGHT", 2, 0)
     panel:EnableMouse(true)
     local bg = panel:CreateTexture(nil, "BACKGROUND")
@@ -499,23 +611,29 @@ local function MakeSettings(f)
     end
     panel:Hide()
 
-    local check = TryTemplate("CheckButton", panel, "UICheckButtonTemplate")
-    if not check then
-        check = CreateFrame("CheckButton", nil, panel)
-        check:SetNormalTexture("Interface\\Buttons\\UI-CheckBox-Up")
-        check:SetCheckedTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    local function MakeCheck(y, text, onClick)
+        local check = TryTemplate("CheckButton", panel, "UICheckButtonTemplate")
+        if not check then
+            check = CreateFrame("CheckButton", nil, panel)
+            check:SetNormalTexture("Interface\\Buttons\\UI-CheckBox-Up")
+            check:SetCheckedTexture("Interface\\Buttons\\UI-CheckBox-Check")
+        end
+        check:SetSize(26, 26)
+        check:SetPoint("TOPLEFT", 8, y)
+        check:SetScript("OnClick", function(self) onClick(self:GetChecked() and true or false) end)
+        local label = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        label:SetPoint("LEFT", check, "RIGHT", 4, 0)
+        label:SetText(text)
+        return check
     end
-    check:SetSize(26, 26)
-    check:SetPoint("LEFT", 8, 0)
-    check:SetScript("OnClick", function(self)
-        db.announce = self:GetChecked() and true or false
+    f.announce = MakeCheck(-8, "Post to party/raid chat", function(on) db.announce = on end)
+    f.alerts = MakeCheck(-36, "Sound and screen alert", function(on) db.alerts = on end)
+    MakeButton(panel, "Export", 84, 22, function() ShowTransfer(false) end):SetPoint("BOTTOMLEFT", 10, 10)
+    MakeButton(panel, "Import", 84, 22, function() ShowTransfer(true) end):SetPoint("BOTTOMRIGHT", -10, 10)
+    panel:SetScript("OnShow", function()
+        f.announce:SetChecked(db.announce and true or false)
+        f.alerts:SetChecked(db.alerts ~= false)
     end)
-    local label = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    label:SetPoint("LEFT", check, "RIGHT", 4, 0)
-    label:SetText("Post to party/raid chat")
-
-    f.announce = check
-    panel:SetScript("OnShow", function() check:SetChecked(db.announce and true or false) end)
 
     local gear = CreateFrame("Button", nil, f)
     gear:SetSize(18, 18)
@@ -525,9 +643,68 @@ local function MakeSettings(f)
     gear:SetScript("OnClick", function() panel:SetShown(not panel:IsShown()) end)
 end
 
+-- A one-line input box, stock template if available.
+local function MakeInput(parent, width)
+    local box = TryTemplate("EditBox", parent, "InputBoxTemplate")
+    if not box then
+        box = CreateFrame("EditBox", nil, parent)
+        box:SetFontObject(ChatFontNormal)
+        local bg = box:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(1, 1, 1, 0.08)
+    end
+    box:SetSize(width, 20)
+    box:SetAutoFocus(false)
+    box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    return box
+end
+
+local function MakeLabel(parent, text, x, point, y)
+    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    fs:SetPoint(point, x, y)
+    fs:SetText(text)
+end
+
+local function MakeSearchAndAdd(f)
+    MakeLabel(f, "Search", 14, "TOPLEFT", -33)
+    local find = MakeInput(f, 200)
+    find:SetPoint("TOPLEFT", 66, -28)
+    find:SetScript("OnTextChanged", function(self)
+        search = Trim(self:GetText()):lower()
+        offset = 0
+        RefreshWindow()
+    end)
+
+    MakeLabel(f, "Name", 14, "BOTTOMLEFT", 38)
+    local name = MakeInput(f, 150)
+    name:SetPoint("BOTTOMLEFT", 58, 32)
+    MakeLabel(f, "Reason", 220, "BOTTOMLEFT", 38)
+    local reason = MakeInput(f, 270)
+    reason:SetPoint("BOTTOMLEFT", 272, 32)
+
+    local function Submit()
+        local first, last = name:GetText():match("^%s*(%S+)%s+(%S+)%s*$")
+        if not first then
+            Print("Enter a first and last name.")
+            return
+        end
+        first, last = ParseTarget(first .. " " .. last)
+        if not first then return end
+        local why = Trim(reason:GetText())
+        if AddEntry(first, last, why ~= "" and why or nil) then
+            name:SetText("")
+            reason:SetText("")
+            RefreshWindow()
+        end
+    end
+    name:SetScript("OnEnterPressed", Submit)
+    reason:SetScript("OnEnterPressed", Submit)
+    MakeButton(f, "Add", 64, 22, Submit):SetPoint("BOTTOMLEFT", 554, 31)
+end
+
 local function CreateWindow()
     local f, templated = MakeFrame()
-    f:SetSize(640, 340)
+    f:SetSize(640, 380)
     f:SetPoint("CENTER")
     f:SetFrameStrata("DIALOG")
     f:SetClampedToScreen(true)
@@ -550,12 +727,12 @@ local function CreateWindow()
 
     for _, h in ipairs({ { "Name", 14 }, { "Added", 148 }, { "Reason", 224 } }) do
         local fs = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        fs:SetPoint("TOPLEFT", h[2], -32)
+        fs:SetPoint("TOPLEFT", h[2], -56)
         fs:SetText(h[1])
     end
 
     f.empty = f:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-    f.empty:SetPoint("TOP", 0, -100)
+    f.empty:SetPoint("TOP", 0, -124)
     f.empty:SetText("The blacklist is empty.")
 
     f.count = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -575,6 +752,7 @@ local function CreateWindow()
     end
 
     MakeSettings(f)
+    MakeSearchAndAdd(f)
 
     window = f
     for i = 1, ROWS do rows[i] = MakeRow(f, i) end
@@ -597,6 +775,9 @@ local function PrintHelp()
     print("  /blacklist list")
     print("  /blacklist show")
     print("  /blacklist announce on|off")
+    print("  /blacklist alerts on|off")
+    print("  /blacklist export")
+    print("  /blacklist import")
 end
 
 SLASH_WOWFOREVERBLACKLIST1 = "/blacklist"
@@ -616,11 +797,43 @@ SlashCmdList["WOWFOREVERBLACKLIST"] = function(msg)
         if rest == "on" or rest == "off" then db.announce = rest == "on" end
         if window then window.announce:SetChecked(db.announce and true or false) end
         Print("Posting to party/raid chat is " .. (db.announce and "ON." or "OFF."))
+    elseif cmd == "alerts" then
+        rest = rest:lower()
+        if rest == "on" or rest == "off" then db.alerts = rest == "on" end
+        if window then window.alerts:SetChecked(db.alerts ~= false) end
+        Print("Sound and screen alert is " .. (db.alerts ~= false and "ON." or "OFF."))
+    elseif cmd == "export" then
+        ShowTransfer(false)
+    elseif cmd == "import" then
+        ShowTransfer(true)
     elseif cmd == "show" then
         ToggleWindow()
     else
         PrintHelp()
     end
+end
+
+-- Saved data is never thrown away. Anything not in the current shape is copied
+-- over where possible, and the original is kept under .backup. Data from a newer
+-- version is left as it is.
+local function LoadDB(saved)
+    if type(saved) ~= "table" then
+        return { version = DB_VERSION, entries = {} }
+    end
+    if type(saved.entries) == "table" and type(saved.version) == "number"
+        and saved.version >= DB_VERSION then
+        return saved
+    end
+    local new = { version = DB_VERSION, entries = {}, backup = saved }
+    if type(saved.entries) == "table" then
+        for _, e in pairs(saved.entries) do
+            if type(e) == "table" and type(e.first) == "string" and type(e.last) == "string" then
+                new.entries[MakeKey(e.first, e.last)] =
+                    { first = e.first, last = e.last, reason = e.reason, added = e.added }
+            end
+        end
+    end
+    return new
 end
 
 local frame = CreateFrame("Frame")
@@ -631,12 +844,7 @@ pcall(frame.RegisterEvent, frame, "LFG_LIST_APPLICANT_LIST_UPDATED")
 pcall(frame.RegisterEvent, frame, "LFG_LIST_APPLICANT_UPDATED")
 frame:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" and arg1 == ADDON then
-        WoWForeverBlacklistDB = WoWForeverBlacklistDB or {}
-        -- Older saved data (single name + realm, or with rulesets) is dropped;
-        -- there are no users yet.
-        if WoWForeverBlacklistDB.version ~= DB_VERSION then
-            WoWForeverBlacklistDB = { version = DB_VERSION, entries = {} }
-        end
+        WoWForeverBlacklistDB = LoadDB(WoWForeverBlacklistDB)
         db = WoWForeverBlacklistDB
         SetupMenu()
     elseif event == "GROUP_ROSTER_UPDATE" and db then
