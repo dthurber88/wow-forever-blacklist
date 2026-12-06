@@ -364,32 +364,40 @@ end
 
 local function MakeRow(parent, i)
     local row = CreateFrame("Frame", nil, parent)
-    row:SetSize(616, ROW_H)
+    row:SetSize(612, ROW_H)
     row:SetPoint("TOPLEFT", 14, -72 - (i - 1) * ROW_H)
+
+    if i % 2 == 1 then
+        local stripe = row:CreateTexture(nil, "BACKGROUND")
+        stripe:SetPoint("TOPLEFT", -4, 0)
+        stripe:SetPoint("BOTTOMRIGHT", 2, 0)
+        stripe:SetColorTexture(1, 1, 1, 0.06)
+    end
 
     row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     row.name:SetPoint("LEFT", 0, 0)
-    row.name:SetWidth(130)
+    row.name:SetWidth(172)
+    row.name:SetWordWrap(false)
     row.name:SetJustifyH("LEFT")
 
     row.date = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.date:SetPoint("LEFT", 134, 0)
+    row.date:SetPoint("LEFT", 180, 0)
     row.date:SetWidth(72)
     row.date:SetJustifyH("LEFT")
 
     local box = TryTemplate("EditBox", row, "InputBoxTemplate")
     if box then
-        box:SetPoint("LEFT", 214, 0)
-        box:SetSize(204, ROW_H - 4)
+        box:SetPoint("LEFT", 266, 0)
+        box:SetSize(270, ROW_H - 4)
     else
         box = CreateFrame("EditBox", nil, row)
-        box:SetPoint("LEFT", 210, 0)
-        box:SetSize(210, ROW_H - 4)
-        box:SetFontObject(ChatFontNormal)
+        box:SetPoint("LEFT", 262, 0)
+        box:SetSize(276, ROW_H - 4)
         local bg = box:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
         bg:SetColorTexture(1, 1, 1, 0.08)
     end
+    box:SetFontObject(GameFontHighlight)
     box:SetAutoFocus(false)
     box:SetTextInsets(4, 4, 0, 0)
     box:SetScript("OnTextChanged", function(self, userInput)
@@ -417,7 +425,7 @@ local function MakeRow(parent, i)
         Print("Removed " .. FullName(e) .. ".")
         RefreshWindow()
     end)
-    row.remove:SetPoint("LEFT", 426, 0)
+    row.remove:SetPoint("LEFT", 546, 0)
     return row
 end
 
@@ -637,7 +645,7 @@ local function MakeSettings(f)
 
     local gear = CreateFrame("Button", nil, f)
     gear:SetSize(18, 18)
-    gear:SetPoint("BOTTOMRIGHT", -90, 6)
+    gear:SetPoint("BOTTOMRIGHT", -16, 8)
     gear:SetNormalTexture("Interface\\Buttons\\UI-OptionsButton")
     gear:SetHighlightTexture("Interface\\Buttons\\UI-OptionsButton", "ADD")
     gear:SetScript("OnClick", function() panel:SetShown(not panel:IsShown()) end)
@@ -679,7 +687,7 @@ local function MakeSearchAndAdd(f)
     local name = MakeInput(f, 150)
     name:SetPoint("BOTTOMLEFT", 58, 32)
     MakeLabel(f, "Reason", 220, "BOTTOMLEFT", 38)
-    local reason = MakeInput(f, 270)
+    local reason = MakeInput(f, 278)
     reason:SetPoint("BOTTOMLEFT", 272, 32)
 
     local function Submit()
@@ -699,7 +707,7 @@ local function MakeSearchAndAdd(f)
     end
     name:SetScript("OnEnterPressed", Submit)
     reason:SetScript("OnEnterPressed", Submit)
-    MakeButton(f, "Add", 64, 22, Submit):SetPoint("BOTTOMLEFT", 554, 31)
+    MakeButton(f, "Add", 64, 22, Submit):SetPoint("BOTTOMLEFT", 562, 31)
 end
 
 local function CreateWindow()
@@ -725,7 +733,7 @@ local function CreateWindow()
 
     SetWindowTitle(f, "Forever Blacklisted")
 
-    for _, h in ipairs({ { "Name", 14 }, { "Added", 148 }, { "Reason", 224 } }) do
+    for _, h in ipairs({ { "Name", 14 }, { "Added", 194 }, { "Reason", 276 } }) do
         local fs = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         fs:SetPoint("TOPLEFT", h[2], -56)
         fs:SetText(h[1])
@@ -736,10 +744,16 @@ local function CreateWindow()
     f.empty:SetText("The blacklist is empty.")
 
     f.count = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    f.count:SetPoint("BOTTOM", 0, 8)
+    f.count:SetPoint("BOTTOM", 0, 11)
 
-    MakePageButton(f, "UIPanelScrollUpButtonTemplate", "<", function() Scroll(-ROWS) end):SetPoint("BOTTOMLEFT", 12, 4)
-    MakePageButton(f, "UIPanelScrollDownButtonTemplate", ">", function() Scroll(ROWS) end):SetPoint("BOTTOMLEFT", 44, 4)
+    local divider = f:CreateTexture(nil, "ARTWORK")
+    divider:SetPoint("BOTTOMLEFT", 12, 60)
+    divider:SetPoint("BOTTOMRIGHT", -12, 60)
+    divider:SetHeight(1)
+    divider:SetColorTexture(1, 0.82, 0, 0.3)
+
+    MakePageButton(f, "UIPanelScrollUpButtonTemplate", "<", function() Scroll(-ROWS) end):SetPoint("BOTTOM", -56, 6)
+    MakePageButton(f, "UIPanelScrollDownButtonTemplate", ">", function() Scroll(ROWS) end):SetPoint("BOTTOM", 56, 6)
     -- The template supplies a title-bar close button; add one only without it.
     if not (templated and (f.CloseButton or _G["WoWForeverBlacklistFrameCloseButton"])) then
         local close = TryTemplate("Button", f, "UIPanelCloseButton")
@@ -747,7 +761,7 @@ local function CreateWindow()
             close:SetPoint("TOPRIGHT", -2, -2)
             close:SetScript("OnClick", function() f:Hide() end)
         else
-            MakeButton(f, "Close", 70, 22, function() f:Hide() end):SetPoint("BOTTOMRIGHT", -12, 12)
+            MakeButton(f, "Close", 70, 22, function() f:Hide() end):SetPoint("BOTTOMRIGHT", -42, 6)
         end
     end
 
