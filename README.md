@@ -55,6 +55,10 @@ The window uses the game's stock templates (`BasicFrameTemplateWithInset`,
 `UIPanelCloseButton`). Each is created through `pcall`, so one missing in Forever
 falls back to a plainer look instead of an error.
 
+The gear button at the bottom of the window opens a settings panel with a
+checkbox for posting to party/raid chat (the same setting as
+`/blacklist announce`).
+
 ### Warnings
 
 All warnings go to your chat frame and include the entry's reason.

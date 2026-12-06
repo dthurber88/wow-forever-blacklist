@@ -483,6 +483,48 @@ local function MakePageButton(parent, template, label, onClick)
     return MakeButton(parent, label, 28, 22, onClick)
 end
 
+-- Gear button at the bottom right that opens a small settings panel beside the
+-- window. Templates and the backdrop are optional, as elsewhere.
+local function MakeSettings(f)
+    local panel = TryTemplate("Frame", f, "BackdropTemplate") or CreateFrame("Frame", nil, f)
+    panel:SetSize(200, 48)
+    panel:SetPoint("BOTTOMLEFT", f, "BOTTOMRIGHT", 2, 0)
+    panel:EnableMouse(true)
+    local bg = panel:CreateTexture(nil, "BACKGROUND")
+    bg:SetPoint("TOPLEFT", 3, -3)
+    bg:SetPoint("BOTTOMRIGHT", -3, 3)
+    bg:SetColorTexture(0, 0, 0, 0.88)
+    if panel.SetBackdrop then
+        panel:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 16 })
+    end
+    panel:Hide()
+
+    local check = TryTemplate("CheckButton", panel, "UICheckButtonTemplate")
+    if not check then
+        check = CreateFrame("CheckButton", nil, panel)
+        check:SetNormalTexture("Interface\\Buttons\\UI-CheckBox-Up")
+        check:SetCheckedTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    end
+    check:SetSize(26, 26)
+    check:SetPoint("LEFT", 8, 0)
+    check:SetScript("OnClick", function(self)
+        db.announce = self:GetChecked() and true or false
+    end)
+    local label = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    label:SetPoint("LEFT", check, "RIGHT", 4, 0)
+    label:SetText("Post to party/raid chat")
+
+    f.announce = check
+    panel:SetScript("OnShow", function() check:SetChecked(db.announce and true or false) end)
+
+    local gear = CreateFrame("Button", nil, f)
+    gear:SetSize(18, 18)
+    gear:SetPoint("BOTTOMRIGHT", -90, 6)
+    gear:SetNormalTexture("Interface\\Buttons\\UI-OptionsButton")
+    gear:SetHighlightTexture("Interface\\Buttons\\UI-OptionsButton", "ADD")
+    gear:SetScript("OnClick", function() panel:SetShown(not panel:IsShown()) end)
+end
+
 local function CreateWindow()
     local f, templated = MakeFrame()
     f:SetSize(640, 340)
@@ -532,6 +574,8 @@ local function CreateWindow()
         end
     end
 
+    MakeSettings(f)
+
     window = f
     for i = 1, ROWS do rows[i] = MakeRow(f, i) end
     if UISpecialFrames then table.insert(UISpecialFrames, "WoWForeverBlacklistFrame") end
@@ -570,6 +614,7 @@ SlashCmdList["WOWFOREVERBLACKLIST"] = function(msg)
     elseif cmd == "announce" then
         rest = rest:lower()
         if rest == "on" or rest == "off" then db.announce = rest == "on" end
+        if window then window.announce:SetChecked(db.announce and true or false) end
         Print("Posting to party/raid chat is " .. (db.announce and "ON." or "OFF."))
     elseif cmd == "show" then
         ToggleWindow()
