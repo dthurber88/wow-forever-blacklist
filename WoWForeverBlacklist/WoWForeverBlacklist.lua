@@ -137,6 +137,28 @@ local JOIN_WINDOW = 10      -- seconds after joining in which a scan counts as "
 local inGroup = false
 local joinedAt = 0
 
+-- Posts one line to group chat for a listed player. Only used when the user has
+-- turned announcing on, since everyone in the group (that player too) sees it.
+local function Announce(e)
+    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    local channel = IsInRaid() and "RAID" or "PARTY"
+    if LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then
+        channel = "INSTANCE_CHAT"
+    end
+    local msg = "[Blacklist] " .. FullName(e) .. " is on my blacklist"
+    if e.reason then msg = msg .. ": " .. e.reason end
+    msg = msg:gsub("|", "/") -- a stray "|" makes the client reject the message
+    if #msg > 255 then -- chat limit in bytes; do not cut a UTF-8 character in half
+        local cut = 255
+        while cut > 0 and msg:byte(cut + 1) >= 128 and msg:byte(cut + 1) < 192 do
+            cut = cut - 1
+        end
+        msg = msg:sub(1, cut)
+    end
+    local ok = pcall(send, msg, channel)
+    if not ok then Print("Could not post to group chat.") end
+end
+
 local function CheckGroup()
     if not IsInGroup() then
         wipe(warned)
@@ -176,6 +198,7 @@ local function CheckGroup()
     end
     for _, e in ipairs(new) do
         print("  " .. EntryLine(e))
+        if db.announce then Announce(e) end
     end
 end
 
@@ -528,7 +551,8 @@ local function PrintHelp()
     print("  /blacklist add <First> <Last> [reason]")
     print("  /blacklist remove <First> <Last>")
     print("  /blacklist list")
-    print("  /blacklist window")
+    print("  /blacklist show")
+    print("  /blacklist announce on|off")
 end
 
 SLASH_WOWFOREVERBLACKLIST1 = "/blacklist"
@@ -543,7 +567,11 @@ SlashCmdList["WOWFOREVERBLACKLIST"] = function(msg)
         if not Remove(rest) then PrintHelp() end
     elseif cmd == "list" then
         List()
-    elseif cmd == "window" then
+    elseif cmd == "announce" then
+        rest = rest:lower()
+        if rest == "on" or rest == "off" then db.announce = rest == "on" end
+        Print("Posting to party/raid chat is " .. (db.announce and "ON." or "OFF."))
+    elseif cmd == "show" then
         ToggleWindow()
     else
         PrintHelp()
