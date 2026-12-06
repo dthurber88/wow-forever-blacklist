@@ -546,7 +546,7 @@ local function CreateWindow()
     end)
     f:Hide()
 
-    SetWindowTitle(f, "Blacklist")
+    SetWindowTitle(f, "Forever Blacklisted")
 
     for _, h in ipairs({ { "Name", 14 }, { "Added", 148 }, { "Reason", 224 } }) do
         local fs = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
