@@ -48,6 +48,7 @@ end
 
 -- Finds the entry for a player by first+last name. Returns entry, key.
 local function FindEntry(first, last)
+    if not (first and last) then return nil end -- name did not split in two
     local key = MakeKey(first, last)
     if db.entries[key] then return db.entries[key], key end
     return nil
